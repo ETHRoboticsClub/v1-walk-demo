@@ -45,7 +45,13 @@ slows down; policy steps are never skipped.
 - **Policies** (the menu at the top left, or `?bundle=<name>`). All are deploy bundles of
   [instantTrack-v1](https://github.com/ETHRoboticsClub/instantTrack-v1), trained on BONES-SEED motion data. Only the
   exported networks are published here.
-  - `models/walk-push-1h/` (default): commit `8a36fe9`, run `v1-teleop-walkglide2-wr-push-s1`, iteration 34200
+  - `models/walk-drive-1h/` (default): commit `8a36fe9` plus the `--drive_dr` drive randomization (branch
+    `teleop-v1-robust`), run `v1-teleop-walkglide2-wr-push-drive-s1`, iteration 34200 (about 1 h on one L40S). The
+    walk-push-1h setup plus, per episode and joint: PD gains 0.6–1.1x on the legs (joint give), backlash up to
+    0.6° (legs) / 1.1° (ankles), armature, damping and friction spread, 0.75–1x strength, the drives' torque-speed
+    curves, and link and torso masses. In the controls sim: 0/70 falls on the walking scripts (walk-push-1h 2/70),
+    5/154 on the push scripts (18/154), and 63–81 % of the command in every direction.
+  - `models/walk-push-1h/`: commit `8a36fe9`, run `v1-teleop-walkglide2-wr-push-s1`, iteration 34200
     (about 1 h on one L40S). Direction-balanced walking resets (`--walk_reset 0.2`) and strong pushes
     (`--push 1,3,1.2,0.6`). In the controls sim it walks 56–69 % of the command in every direction and falls far
     less from 2 m/s shoves than the 2 h policy.
@@ -139,7 +145,7 @@ src/instanttrack.js      the runtime port: bundle, GoalStream, VirtualRoot, Inst
 src/quat.js              the robot runtime's quaternion math
 src/sim.js               the MuJoCo model wrapper
 assets/                  v1_physics.xml, v1_visual.{json,bin} (tools/build_assets.py)
-models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-push-1h is the default)
+models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-drive-1h is the default)
 test/headless.mjs        the headless check
 tools/build_assets.py    rebuilds assets/ from an instantTrack-v1 checkout (data/v1_description)
 ```

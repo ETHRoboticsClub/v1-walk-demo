@@ -1,6 +1,6 @@
 // The page: loads MuJoCo, the policy bundle and the robot's meshes, runs the sim loop in real time
 // and renders it with three.js. URL parameters:
-//   ?bundle=<name>   a folder under models/ (default walk-push-1h; the policy menu lists POLICIES), or a URL of a bundle folder
+//   ?bundle=<name>   a folder under models/ (default walk-drive-1h; the policy menu lists POLICIES), or a URL of a bundle folder
 //   ?ep=wasm|webgpu  force the onnxruntime execution provider (default: WebGPU when available)
 //   ?touch=1|0       show or hide the on-screen thumbsticks (default: the sticks button's remembered choice,
 //                    else shown on touch devices)
@@ -34,7 +34,8 @@ const status = (text, error = false) => {
 
 // The policy menu: bundles under models/, first is the default. Choosing one reloads with ?bundle=.
 const POLICIES = [
-  { name: 'walk-push-1h', label: 'Walk + pushes, 1 h (default)', note: 'Trained 1 h with direction-balanced walking starts and strong pushes. Walks every way, recovers best from shoves.' },
+  { name: 'walk-drive-1h', label: 'Walk + pushes + drive randomization, 1 h (default)', note: 'As walk + pushes, also trained with soft, loose and weak drives (joint give, backlash, friction, torque-speed limits) and varied link masses. Built to transfer to the real robot.' },
+  { name: 'walk-push-1h', label: 'Walk + pushes, 1 h', note: 'Trained 1 h with direction-balanced walking starts and strong pushes. Walks every way, recovers well from shoves.' },
   { name: 'walk-vel-1h', label: 'Walk + velocity reward, 1 h', note: 'Trained 1 h with direction-balanced walking starts and a velocity reward. Most even walking in every direction.' },
   { name: 'walkglide2-2h', label: 'Glide walk, 2 h (previous)', note: 'The previous default: walks about 60 % of the command, backward about a quarter.' },
   { name: 'walkglide', label: 'Glide walk v1 (first)', note: 'The first walking policy.' },
