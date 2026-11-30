@@ -45,7 +45,7 @@ slows down; policy steps are never skipped.
 - **Policies** (the menu at the top left, or `?bundle=<name>`). All are deploy bundles of
   [instantTrack-v1](https://github.com/ETHRoboticsClub/instantTrack-v1), trained on BONES-SEED motion data. Only the
   exported networks are published here.
-  - `models/walk-drive-1h/` (default): commit `8a36fe9` plus the `--drive_dr` drive randomization (branch
+  - `models/walk-drive-1h/` (default): commit `4f0ac11` (the `--drive_dr` drive randomization; the bundle records 8a36fe9, its uncommitted base; branch
     `teleop-v1-robust`), run `v1-teleop-walkglide2-wr-push-drive-s1`, iteration 34200 (about 1 h on one L40S). The
     walk-push-1h setup plus, per episode and joint: PD gains 0.6–1.1x on the legs (joint give), backlash up to
     0.6° (legs) / 1.1° (ankles), armature, damping and friction spread, 0.75–1x strength, the drives' torque-speed
