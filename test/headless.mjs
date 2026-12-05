@@ -5,6 +5,7 @@
 //
 //   node test/headless.mjs                       # the reference suite
 //   node test/headless.mjs '2:0,0,0;4:0.5,0,0;3:0,0,0' [--bundle models/walkglide2-2h]
+//       [--sim training|plant] [--latency] [--floor model|concrete|slippery|mat]
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -18,7 +19,7 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args = process.argv.slice(2);
 const flag = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
 const bundleDir = path.resolve(ROOT, flag('--bundle', 'models/walkglide2-2h'));
-const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && args[i - 1].startsWith('--')));
+const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && ['--bundle', '--sim', '--floor'].includes(args[i - 1])));
 
 // The demo's walk limits (main.js); they cover every command below.
 const WALK = { maxForward: 0.8, maxLateral: 0.6, maxYaw: 0.6 };
@@ -40,7 +41,11 @@ ort.env.wasm.numThreads = 1;
 const xml = fs.readFileSync(path.join(ROOT, 'assets/v1_physics.xml'), 'utf8');
 const manifest = yaml.load(fs.readFileSync(path.join(bundleDir, 'instanttrack.yaml'), 'utf8'));
 const onnx = new Uint8Array(fs.readFileSync(path.join(bundleDir, manifest.network.file)));
-const demo = await WalkDemo.create({ ort, mujoco, xml, manifest, onnx, walk: WALK, sessionOptions: { executionProviders: ['wasm'] } });
+const sim = flag('--sim', 'training');
+const plantXml = fs.readFileSync(path.join(ROOT, 'assets/v1_plant.xml'), 'utf8');
+const plant = JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/v1_plant.json'), 'utf8'));
+const demo = await WalkDemo.create({ ort, mujoco, xml, plantXml, plant, sim, latency: args.includes('--latency'), floor: flag('--floor', 'model'),
+  manifest, onnx, walk: WALK, sessionOptions: { executionProviders: ['wasm'] } });
 
 async function run(script) {
   const segments = script.split(';').filter((s) => s.trim()).map((s) => {

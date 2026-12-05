@@ -2,6 +2,7 @@
 // in MuJoCo. Shared by the page (main.js) and the headless check (test/headless.mjs).
 
 import { InstantTrackRuntime, loadBundle, NS, onnxMetadata } from './instanttrack.js';
+import { PlantSim } from './plant.js';
 import { V1Sim } from './sim.js';
 
 // The dashboard's hold-to-drive pad: a nonzero velocity every 0.1 s with a 0.5 s expiry while
@@ -35,7 +36,10 @@ export class WalkDemo {
     this.bundle = bundle;
     this.session = session;
     this.metadata = metadata;
-    this.sim = new V1Sim(o.mujoco, o.xml, bundle.joints);
+    this.sim = (o.sim ?? 'training') === 'plant'
+      ? new PlantSim(o.mujoco, o.plantXml, o.plant, bundle.joints, { latency: !!o.latency })
+      : new V1Sim(o.mujoco, o.xml, bundle.joints);
+    this.sim.setFloor(o.floor ?? 'model');
     this.decimation = Math.round(bundle.controlPeriod / this.sim.dt);
     if (Math.abs(this.decimation * this.sim.dt - bundle.controlPeriod) > 1e-9) throw new Error('the sim step must divide the control period');
     const run = async (feeds) => {

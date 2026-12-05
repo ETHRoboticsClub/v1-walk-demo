@@ -77,7 +77,10 @@ slows down; policy steps are never skipped.
     (wxyz), `hand_pos` and `hand_valid`.
   - Targets are `default + action · scale`, clamped to the reference bounds.
   - The quaternion math copies the robot's `quat.py` operation for operation.
-- **Sim** (`src/sim.js`, `assets/v1_physics.xml`): the V1 as instantTrack-v1 trains on it
+- **Simulators** (the simulator menu, or `?sim=training|plant`). Both are MuJoCo; they differ in how the robot is
+  modelled. The GPU simulators of the sim2sim checks (MJWarp, Kamino) can't run in a browser. MJWarp is MuJoCo's physics
+  on the GPU, so the training model here stands in for it.
+- **Training model** (`src/sim.js` V1Sim, `assets/v1_physics.xml`, the default): the V1 as instantTrack-v1 trains on it
   (`src/instanttrack/v1/v1_constants.py`, `env.py`):
   - the controls MJCF's bodies, inertials, joint armature, damping and friction
   - ground contact on the soles and the few bodies that touch the floor in falls, with no self-collision
@@ -87,8 +90,42 @@ slows down; policy steps are never skipped.
   - an ideal IMU (ground-truth base orientation and rate) and no latency, as in training
 
   The robot starts standing in the default pose with its soles on the floor.
+- **Controls plant** (`src/plant.js` PlantSim, `assets/v1_plant.{xml,json}` from `tools/build_plant.py`): the robot
+  as ETHRC-Humanoid-Controls simulates it (`ethrc_sim.plant.Plant`), the plant `tools/sim2sim_controls.py` checks
+  policies in before they go on the robot, with the policy's training gains (`--gains train`):
+  - the controls MJCF, all of whose meshes collide: the feet and shins on the floor, and the robot with itself between
+    non-adjacent bodies. Each mesh is inlined as its convex hull, which is what MuJoCo collides against.
+  - a 2 ms step, with the PD run at every step (10 per policy step)
+  - every drive's datasheet torque-speed envelope (`ethrc_ssot.torque_envelope`): the torque it can drive with falls
+    to zero at the no-load speed, and it can brake up to its peak
+  - the parallel ankles: two crank drives per ankle. The joint-space PD torque goes to the cranks through the linkage
+    (τ_crank = J⁻ᵀ τ), each crank clips it at its own speed, and the joints get Jᵀ of that. The crank angles and J
+    are the controls core's, tabulated every 0.01 rad over the ankle's range and interpolated bilinearly.
+  - the crank stops (`ethrc_sim.ankle_stops`): a crank past its stop is projected back onto it and takes a
+    zero-restitution impulse through the full inertia matrix
+  - optionally (`?latency=1`) the deployed command latency (`ethrc_ssot.command_latency`): each policy step's
+    targets reach the drives after 18.2 ms ± 2.4 ms (normal, drawn per step, never overtaking the previous one)
 
-### Simplified compared with the robot (and with `tools/sim2sim_controls.py`)
+  Given the same initial state and targets it reproduces the Python plant to 4 decimals until a crank stop is pressed
+  continuously, and stays within 0.01 rad over 0.2 s of that (a falling robot). The ankle table's interpolation
+  accounts for the difference. Walking closed-loop with walk-rate-s2, x and y in metres at t = 6 s
+  (`sim2sim_controls.py --velocity` against `node test/headless.mjs --sim plant`):
+
+  | command (4 s) | Python plant | JS plant | JS training model |
+  | --- | --- | --- | --- |
+  | forward 0.5 m/s | 1.16, −0.04 | 1.09, −0.04 | 1.31, −0.03 |
+  | forward 0.8 m/s | 1.51, 0.05 | 1.48, −0.12 | 2.12, −0.09 |
+  | left 0.6 m/s | −0.05, 0.05 | −0.09, 0.03 | −0.08, 0.04 |
+  | back 0.5 m/s | −0.13, 0 | −0.14, −0.03 | −0.12, −0.02 |
+  | forward 0.6 + turn 0.4 | 1.20, 0.98 | 1.01, 0.86 | 1.21, 1.15 |
+
+  Not ported: the IMU chain (MTi-610 noise and the Madgwick filter); the policy reads the base state ideally, as with
+  the training model.
+- **Floors** (the floor menu, or `?floor=`): the model's own, or the controls sim2sim floor variants. The floor geom
+  takes priority in the contact, so its friction and stiffness are what the robot gets: concrete (μ 0.6, stiff),
+  slippery (μ 0.4) and a rubber mat (μ 1, a 30 ms contact time constant, so the soles sink about a centimetre).
+
+### Simplified compared with the robot (the training model; the controls plant covers the first two)
 
 - **Ankle:** a serial pitch/roll joint pair driven by joint-space PD, as in training. The real ankle is a parallel
   crank linkage. The robot runtime projects ankle targets onto what the linkage can reach. This demo doesn't, and leaves
@@ -111,6 +148,7 @@ its wasm (CPU) backend. It plays the scripted velocity commands of `tools/sim2si
 npm install
 npm run check                                   # the suite below
 node test/headless.mjs '2:0,0,0;4:0.5,0,0;3:0,0,0'
+node test/headless.mjs '2:0,0,0;4:0.5,0,0;3:0,0,0' --bundle models/walk-rate-s2 --sim plant [--latency] [--floor mat]
 ```
 
 The Python reference is `sim2sim_controls.py --bundle --velocity`, run through the robot's `InstantTrackRuntime` on
@@ -150,11 +188,14 @@ src/main.js              rendering, input, the real-time loop, HUD
 src/demo.js              policy + runtime + sim, one control step at a time (shared with the headless check)
 src/instanttrack.js      the runtime port: bundle, GoalStream, VirtualRoot, InstantTrackRuntime, ONNX metadata
 src/quat.js              the robot runtime's quaternion math
-src/sim.js               the MuJoCo model wrapper
-assets/                  v1_physics.xml, v1_visual.{json,bin} (tools/build_assets.py)
+src/sim.js               the MuJoCo model wrapper, the training model, the floors
+src/plant.js             the controls plant
+assets/                  v1_physics.xml, v1_visual.{json,bin} (tools/build_assets.py);
+                         v1_plant.{xml,json} (tools/build_plant.py)
 models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-rate-s2 is the default)
 test/headless.mjs        the headless check
 tools/build_assets.py    rebuilds assets/ from an instantTrack-v1 checkout (data/v1_description)
+tools/build_plant.py     rebuilds the controls plant from an ETHRC-Humanoid-Controls checkout (see its docstring)
 ```
 
 It's a static site with no build step, served by GitHub Pages from `main`.

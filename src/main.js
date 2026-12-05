@@ -1,6 +1,8 @@
 // The page: loads MuJoCo, the policy bundle and the robot's meshes, runs the sim loop in real time
 // and renders it with three.js. URL parameters:
 //   ?bundle=<name>   a folder under models/ (default walk-rate-s2; the policy menu lists POLICIES), or a URL of a bundle folder
+//   ?sim=training|plant  the simulator (default training; the menu lists SIMS); ?latency=1 adds the plant's
+//                    command latency; ?floor=<name> one of FLOORS (src/sim.js)
 //   ?ep=wasm|webgpu  force the onnxruntime execution provider (default: WebGPU when available)
 //   ?touch=1|0       show or hide the on-screen thumbsticks (default: the sticks button's remembered choice,
 //                    else shown on touch devices)
@@ -12,6 +14,7 @@ import * as ort from 'onnxruntime-web';
 import loadMujoco from '@mujoco/mujoco';
 import yaml from 'js-yaml';
 import { WalkDemo } from './demo.js';
+import { FLOORS } from './sim.js';
 import * as quat from './quat.js';
 
 // Demo speed limits (the bundle's walk: block overrides them); a held key commands the limit.
@@ -42,7 +45,16 @@ const POLICIES = [
   { name: 'walkglide', label: 'Glide walk v1 (first)', note: 'The first walking policy.' },
 ];
 
+// The simulator menu: both MuJoCo, different models of the robot. Choosing one reloads with ?sim=.
+const SIMS = [
+  { name: 'training', label: 'Training model', note: 'The model the policies train on: serial ankles, ideal drives with a flat torque limit, only the soles touch the floor, 5 ms step.' },
+  { name: 'plant', label: 'Controls plant', note: 'The robot as the controls stack simulates it: the parallel ankles (two crank drives each, with their stops), every drive\'s torque-speed curve, the whole robot collides (also with itself), 2 ms step. Where policies are checked before the real robot.' },
+];
+
 const params = new URLSearchParams(location.search);
+const simParam = SIMS.some((x) => x.name === params.get('sim')) ? params.get('sim') : SIMS[0].name;
+const floorParam = FLOORS.some((x) => x.name === params.get('floor')) ? params.get('floor') : FLOORS[0].name;
+const latencyParam = simParam === 'plant' && params.get('latency') === '1';
 const bundleParam = params.get('bundle') || POLICIES[0].name;
 const bundleUrl = /^https?:/.test(bundleParam) ? bundleParam.replace(/\/?$/, '/') : new URL(`../models/${bundleParam}/`, import.meta.url).href;
 const assetsUrl = new URL('../assets/', import.meta.url).href;
@@ -281,15 +293,56 @@ function setupPolicyMenu() {
   sel.addEventListener('keydown', (e) => e.stopPropagation());
 }
 
+/** A menu bound to a URL parameter: changing it reloads with the parameter (dropped at its default). */
+function urlMenu(id, items, value, param) {
+  const sel = $(id);
+  for (const p of items) {
+    const o = document.createElement('option');
+    o.value = p.name;
+    o.textContent = p.label;
+    sel.append(o);
+  }
+  sel.value = value;
+  sel.addEventListener('change', () => {
+    const q = new URLSearchParams(location.search);
+    if (sel.value === items[0].name) q.delete(param);
+    else q.set(param, sel.value);
+    location.search = q.toString();
+  });
+  sel.addEventListener('keydown', (e) => e.stopPropagation());
+}
+
+function setupSimMenus() {
+  urlMenu('sim', SIMS, simParam, 'sim');
+  urlMenu('floor', FLOORS.map((f) => (f.name === 'model' ? { ...f, label: simParam === 'plant' ? 'Stiff, μ 1 (the plant\'s)' : 'MuJoCo default, μ 1' } : f)), floorParam, 'floor');
+  const lat = $('latency');
+  $('latency-row').style.display = simParam === 'plant' ? '' : 'none';
+  lat.checked = latencyParam;
+  lat.addEventListener('change', () => {
+    const q = new URLSearchParams(location.search);
+    if (lat.checked) q.set('latency', '1');
+    else q.delete('latency');
+    location.search = q.toString();
+  });
+  const floorNote = FLOORS.find((f) => f.name === floorParam).note;
+  const latNote = latencyParam ? ' Each target reaches the drives 18 ms (± 2.4 ms) later, as identified on the robot.' : '';
+  $('snote').textContent = SIMS.find((x) => x.name === simParam).note + latNote + (floorNote ? ' ' + floorNote : '');
+}
+
 async function main() {
   setupPolicyMenu();
+  setupSimMenus();
   const view = buildScene();
   status('Loading MuJoCo…');
   const mujocoP = loadMujoco();
   const xmlP = fetchText(assetsUrl + 'v1_physics.xml', 'robot model');
+  const plantP = simParam === 'plant'
+    ? Promise.all([fetchText(assetsUrl + 'v1_plant.xml', 'controls plant'), fetchText(assetsUrl + 'v1_plant.json', 'drive tables').then(JSON.parse)])
+    : Promise.resolve([null, null]);
   const manifest = yaml.load(await fetchText(bundleUrl + 'instanttrack.yaml', 'bundle manifest'));
   const onnx = await fetchBytes(bundleUrl + manifest.network.file, 'policy');
-  const [mujoco, xml] = await Promise.all([mujocoP, xmlP]);
+  const [mujoco, xml, [plantXml, plant]] = await Promise.all([mujocoP, xmlP, plantP]);
+  const simOpts = { sim: simParam, plantXml, plant, latency: latencyParam, floor: floorParam };
 
   ort.env.wasm.numThreads = 1; // GitHub Pages is not cross-origin isolated
   const want = params.get('ep');
@@ -298,7 +351,7 @@ async function main() {
   if (tryWebgpu) {
     status('Starting the policy on WebGPU…');
     try {
-      demo = await WalkDemo.create({ ort, mujoco, xml, manifest, onnx, walk: WALK, sessionOptions: { executionProviders: ['webgpu'] } });
+      demo = await WalkDemo.create({ ort, mujoco, xml, ...simOpts, manifest, onnx, walk: WALK, sessionOptions: { executionProviders: ['webgpu'] } });
       await demo.tick(); // a first run compiles the kernels; fail over here rather than mid-walk
       demo.reset();
       backend = 'WebGPU';
@@ -309,7 +362,7 @@ async function main() {
   }
   if (!demo) {
     status('Starting the policy on WASM…');
-    demo = await WalkDemo.create({ ort, mujoco, xml, manifest, onnx, walk: WALK, sessionOptions: { executionProviders: ['wasm'] } });
+    demo = await WalkDemo.create({ ort, mujoco, xml, ...simOpts, manifest, onnx, walk: WALK, sessionOptions: { executionProviders: ['wasm'] } });
     backend = tryWebgpu ? 'WASM (WebGPU failed)' : 'WASM';
   }
   $('ep').textContent = backend;
