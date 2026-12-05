@@ -45,7 +45,14 @@ slows down; policy steps are never skipped.
 - **Policies** (the menu at the top left, or `?bundle=<name>`). All are deploy bundles of
   [instantTrack-v1](https://github.com/ETHRoboticsClub/instantTrack-v1), trained on BONES-SEED motion data. Only the
   exported networks are published here.
-  - `models/walk-drive-1h/` (default): commit `4f0ac11` (the `--drive_dr` drive randomization; the bundle records 8a36fe9, its uncommitted base; branch
+  - `models/walk-rate-s2/` (default): commit `4f0ac11` plus uncommitted changes (branch `teleop-v1-robust`), run
+    `v1-teleop-robust-rate-s2`, iteration 63909 (about 2 h on one L40S). The walk-drive-1h setup plus series-elastic
+    joint give on the hips and knees (the policy sees the drive-side encoder), a torque-limit penalty, a gantry cable
+    that lowers and unhooks mid-episode, randomized floor and sole contact stiffness, and a stronger action-rate
+    penalty. Its gait is the smoothest so far (leg action rate 0.10 vs 0.23, joint acceleration about half). It
+    falls 1/30 on the humanoid-sim walking scripts (MJWarp and Kamino), 0/50 on the controls sim's normal floor,
+    2/50 at friction 0.4 and 3/50 on a soft floor.
+  - `models/walk-drive-1h/`: commit `4f0ac11` (the `--drive_dr` drive randomization; the bundle records 8a36fe9, its uncommitted base; branch
     `teleop-v1-robust`), run `v1-teleop-walkglide2-wr-push-drive-s1`, iteration 34200 (about 1 h on one L40S). The
     walk-push-1h setup plus, per episode and joint: PD gains 0.6–1.1x on the legs (joint give), backlash up to
     0.6° (legs) / 1.1° (ankles), armature, damping and friction spread, 0.75–1x strength, the drives' torque-speed
@@ -145,7 +152,7 @@ src/instanttrack.js      the runtime port: bundle, GoalStream, VirtualRoot, Inst
 src/quat.js              the robot runtime's quaternion math
 src/sim.js               the MuJoCo model wrapper
 assets/                  v1_physics.xml, v1_visual.{json,bin} (tools/build_assets.py)
-models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-drive-1h is the default)
+models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-rate-s2 is the default)
 test/headless.mjs        the headless check
 tools/build_assets.py    rebuilds assets/ from an instantTrack-v1 checkout (data/v1_description)
 ```
