@@ -54,7 +54,15 @@ slows down; policy steps are never skipped.
     2/50 at friction 0.4 and 3/50 on a soft floor. But it walks forward only: commanded 4 s at 0.6 m/s left or
     0.5 m/s back it moves 0.05 m and 0.12 m (walk-drive-1h: 1.4 m and 1.2 m). The action-rate penalty cost it the
     sideways and backward steps, so it was the default only briefly.
-  - `models/walk-drive-1h/` (default): commit `4f0ac11` (the `--drive_dr` drive randomization; the bundle records 8a36fe9, its uncommitted base; branch
+  - `models/walk-rate20-s2/` (default): commit `4f0ac11` plus uncommitted changes (branch `teleop-v1-robust`), run
+    `v1-teleop-robust-rate20-s2`, iteration 64595 (about 2 h on one L40S). As walk-rate-s2 below, with the
+    action-rate weight at 0.2 instead of 0.3 (default 0.1). It keeps the sideways and backward steps walk-rate-s2 lost:
+    4 s at 0.6 m/s left or right moves it 1.0–1.4 m, at 0.5 m/s back 0.55–0.6 m (walk-drive-1h about 1.2 m). Smoother
+    than walk-drive-1h in the controls plant on a mixed walk: leg action rate 0.073 vs 0.093, joint acceleration RMS
+    12.4 vs 17.6 rad/s², vertical bounce 1.46 vs 1.98 m/s². In the controls plant no falls in 150 walks (50 each on
+    the stiff floor, friction 0.4 and a soft floor). In humanoid-sim (MJWarp and Kamino) it falls on the longest walk
+    script (walk9, all three runs) and once on walk1 in Kamino: 4 of 30 walks.
+  - `models/walk-drive-1h/`: commit `4f0ac11` (the `--drive_dr` drive randomization; the bundle records 8a36fe9, its uncommitted base; branch
     `teleop-v1-robust`), run `v1-teleop-walkglide2-wr-push-drive-s1`, iteration 34200 (about 1 h on one L40S). The
     walk-push-1h setup plus, per episode and joint: PD gains 0.6–1.1x on the legs (joint give), backlash up to
     0.6° (legs) / 1.1° (ankles), armature, damping and friction spread, 0.75–1x strength, the drives' torque-speed
@@ -194,7 +202,7 @@ src/sim.js               the MuJoCo model wrapper, the training model, the floor
 src/plant.js             the controls plant
 assets/                  v1_physics.xml, v1_visual.{json,bin} (tools/build_assets.py);
                          v1_plant.{xml,json} (tools/build_plant.py)
-models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-drive-1h is the default)
+models/<name>/           the published policy bundles (POLICIES in src/main.js; walk-rate20-s2 is the default)
 test/headless.mjs        the headless check
 tools/build_assets.py    rebuilds assets/ from an instantTrack-v1 checkout (data/v1_description)
 tools/build_plant.py     rebuilds the controls plant from an ETHRC-Humanoid-Controls checkout (see its docstring)

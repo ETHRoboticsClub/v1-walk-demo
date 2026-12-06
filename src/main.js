@@ -1,6 +1,6 @@
 // The page: loads MuJoCo, the policy bundle and the robot's meshes, runs the sim loop in real time
 // and renders it with three.js. URL parameters:
-//   ?bundle=<name>   a folder under models/ (default walk-drive-1h; the policy menu lists POLICIES), or a URL of a bundle folder
+//   ?bundle=<name>   a folder under models/ (default walk-rate20-s2; the policy menu lists POLICIES), or a URL of a bundle folder
 //   ?sim=training|plant  the simulator (default training; the menu lists SIMS); ?latency=1 adds the plant's
 //                    command latency; ?floor=<name> one of FLOORS (src/sim.js)
 //   ?ep=wasm|webgpu  force the onnxruntime execution provider (default: WebGPU when available)
@@ -37,8 +37,9 @@ const status = (text, error = false) => {
 
 // The policy menu: bundles under models/, first is the default. Choosing one reloads with ?bundle=.
 const POLICIES = [
-  { name: 'walk-drive-1h', label: 'Walk + pushes + drive randomization, 1 h (default)', note: 'As walk + pushes, also trained with soft, loose and weak drives (joint give, backlash, friction, torque-speed limits) and varied link masses. Built to transfer to the real robot.' },
-  { name: 'walk-rate-s2', label: 'Smooth robust walk, 2 h (forward only)', note: 'Walks forward only: it barely steps sideways or backward. Trained 2 h with drive randomization, springy joints (series give), a torque-limit penalty, gantry lowering and unhooking, varied floor stiffness, and a stronger action-rate penalty for a smoother, lighter gait. Checked in three simulators (MuJoCo, MJWarp, Kamino).' },
+  { name: 'walk-rate20-s2', label: 'Smooth robust walk, 2 h (default)', note: 'Trained 2 h with drive randomization, springy joints (series give), a torque-limit penalty, gantry lowering and unhooking, varied floor stiffness, and a moderate action-rate penalty: a smoother gait that still walks every way (backward more slowly). No falls in 150 controls-plant walks on stiff, slippery and soft floors.' },
+  { name: 'walk-drive-1h', label: 'Walk + pushes + drive randomization, 1 h', note: 'As walk + pushes, also trained with soft, loose and weak drives (joint give, backlash, friction, torque-speed limits) and varied link masses. Built to transfer to the real robot.' },
+  { name: 'walk-rate-s2', label: 'Smoothest walk, 2 h (forward only)', note: 'Walks forward only: it barely steps sideways or backward. Trained 2 h with drive randomization, springy joints (series give), a torque-limit penalty, gantry lowering and unhooking, varied floor stiffness, and a stronger action-rate penalty for a smoother, lighter gait. Checked in three simulators (MuJoCo, MJWarp, Kamino).' },
   { name: 'walk-push-1h', label: 'Walk + pushes, 1 h', note: 'Trained 1 h with direction-balanced walking starts and strong pushes. Walks every way, recovers well from shoves.' },
   { name: 'walk-vel-1h', label: 'Walk + velocity reward, 1 h', note: 'Trained 1 h with direction-balanced walking starts and a velocity reward. Most even walking in every direction.' },
   { name: 'walkglide2-2h', label: 'Glide walk, 2 h (previous)', note: 'The previous default: walks about 60 % of the command, backward about a quarter.' },
